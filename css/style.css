@@ -98,6 +98,17 @@ a { color: var(--primary); }
 .big-input { min-height: 60px !important; font-size: 26px !important; font-weight: 700; letter-spacing: .01em; }
 .collapsed { display: none; }
 .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.row-2 > * { min-width: 0; }
+
+/* Datum + tijd (reserveren): niet breder dan het scherm, en op de telefoon onder elkaar */
+.field input[type="datetime-local"] {
+  -webkit-appearance: none; appearance: none;
+  display: block; min-width: 0; max-width: 100%;
+}
+.field input[type="datetime-local"]::-webkit-date-and-time-value { text-align: left; }
+@media (max-width: 559px) {
+  .row-2:has(input[type="datetime-local"]) { grid-template-columns: 1fr; }
+}
 
 .hint { font-size: 14px; color: var(--muted); }
 .hint.warn { color: var(--bad); font-weight: 600; }
