@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Fairshare</title>
+  <meta name="description" content="Samen een auto delen: ritten, tanken en reserveringen.">
+  <meta name="theme-color" content="#2563eb">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Fairshare">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- Inloggen -->
+  <div id="login" class="login" hidden>
+    <div class="login-card">
+      <div class="login-logo" data-icon="car"></div>
+      <h1>Fairshare</h1>
+      <p class="muted">Samen één auto, eerlijk verdeeld.</p>
+      <div id="login-body"></div>
+    </div>
+  </div>
+
+  <!-- App -->
+  <div id="app" hidden>
+    <header class="topbar">
+      <div class="brand"><span class="brand-icon" data-icon="car"></span>Fairshare</div>
+      <div class="topbar-actions">
+        <button class="icon-btn" data-action="members" aria-label="Leden" data-icon="users"></button>
+        <button id="me-btn" class="avatar" data-action="profile" aria-label="Profiel"></button>
+      </div>
+    </header>
+    <div id="demo-banner" class="demo-banner" hidden>
+      Demo-modus: gegevens staan alleen in deze browser. Zie README om de gedeelde database te koppelen.
+    </div>
+
+    <main>
+      <!-- Auto -->
+      <section id="view-home" class="view">
+        <div class="home-main">
+        <div class="card map-card">
+          <div id="map"></div>
+          <div id="car-status" class="car-status"></div>
+        </div>
+
+        <div class="quick-actions">
+          <button class="qa qa-primary" data-action="trip">
+            <span class="qa-icon" data-icon="gauge"></span>
+            <span class="qa-text"><strong>Rit afgerond</strong><small>Na elke rit: kilometerstand en parkeerplek</small></span>
+          </button>
+          <button class="qa" data-action="fuel">
+            <span class="qa-icon" data-icon="fuel"></span>
+            <span class="qa-text"><strong>Getankt</strong><small>Bedrag en liters</small></span>
+          </button>
+          <button class="qa" data-action="reserve">
+            <span class="qa-icon" data-icon="calendar"></span>
+            <span class="qa-text"><strong>Reserveren</strong><small>Auto vastleggen</small></span>
+          </button>
+        </div>
+
+        <div id="now-status"></div>
+
+        <h2>Recent</h2>
+        <ul id="activity" class="list card"></ul>
+        </div>
+
+        <aside class="home-side">
+          <h2>Alfa Romeo Giulietta</h2>
+          <div id="car-fact" class="card fact-card"></div>
+          <h2>Wie rijdt hoe</h2>
+          <ul id="driver-facts" class="list card"></ul>
+        </aside>
+      </section>
+
+      <!-- Agenda -->
+      <section id="view-agenda" class="view" hidden>
+        <div class="segmented" id="agenda-mode">
+          <button data-mode="week">Week</button>
+          <button data-mode="month">Maand</button>
+        </div>
+        <div class="week-nav">
+          <button class="icon-btn" id="cal-prev" aria-label="Vorige" data-icon="chevronLeft"></button>
+          <button id="cal-label" class="cal-label" title="Naar vandaag"></button>
+          <button class="icon-btn" id="cal-next" aria-label="Volgende" data-icon="chevronRight"></button>
+        </div>
+        <div id="calendar" class="card"></div>
+        <div id="legend" class="legend"></div>
+        <button class="btn btn-primary btn-block btn-lg" data-action="reserve">Auto reserveren</button>
+
+        <h2>Komende reserveringen</h2>
+        <ul id="upcoming" class="list card"></ul>
+      </section>
+
+      <!-- Kosten -->
+      <section id="view-costs" class="view" hidden>
+        <div id="stats" class="stats"></div>
+        <div class="cost-tools">
+          <button class="btn btn-small" data-action="explain"><span data-icon="info"></span>Zo rekenen we</button>
+          <button class="btn btn-small" data-action="export"><span data-icon="download"></span>Excel downloaden</button>
+        </div>
+
+        <h2>Wie betaalt wat</h2>
+        <div id="balances" class="card"></div>
+        <p class="hint">De tankkosten worden verdeeld naar gereden kilometers. Positief saldo = je krijgt geld terug.</p>
+
+        <h2>Afrekenen</h2>
+        <div id="settle" class="card"></div>
+
+        <div class="split-actions">
+          <button class="btn btn-block" data-action="fuel">Tankbeurt invoeren</button>
+          <button class="btn btn-block" data-action="payment">Betaling invoeren</button>
+        </div>
+
+        <h2>Tankbeurten</h2>
+        <ul id="fuel-list" class="list card"></ul>
+
+        <h2>Ritten</h2>
+        <ul id="trip-list" class="list card"></ul>
+
+        <h2>Betalingen</h2>
+        <ul id="payment-list" class="list card"></ul>
+      </section>
+    </main>
+
+    <nav class="tabbar">
+      <button data-view="home" class="active"><span data-icon="car"></span>Auto</button>
+      <button data-view="agenda"><span data-icon="calendar"></span>Agenda</button>
+      <button data-view="costs"><span data-icon="euro"></span>Kosten</button>
+    </nav>
+  </div>
+
+  <dialog id="sheet" class="sheet"></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
