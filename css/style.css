@@ -315,6 +315,23 @@ main {
 .mmore { font-size: 10px; color: var(--muted); padding-left: 2px; }
 @media (min-width: 560px) { .mday { min-height: 80px; } .mbar { font-size: 11px; line-height: 17px; } }
 
+/* telefoon: kaart en agenda compacter, zodat de knoppen eronder direct in beeld zijn */
+@media (max-width: 559px) {
+  #map { height: 30vh; min-height: 170px; max-height: 260px; }
+  .segmented { margin: 4px 0; }
+  .week-nav { margin: 4px 0 8px; }
+  .week { padding: 6px 10px 4px; }
+  .day { padding: 3px 0; }
+  .track { height: 30px; border-radius: 8px; }
+  .block { top: 3px; bottom: 3px; font-size: 11px; border-radius: 6px; }
+  .day-label strong { font-size: 15px; }
+  .day.today .day-label strong { width: 24px; height: 24px; font-size: 13px; }
+  .mday { min-height: 54px; padding: 3px 2px; }
+  .mnum { font-size: 12px; }
+  .mbar { line-height: 14px; }
+  .legend { margin: 8px 4px 10px; }
+}
+
 /* ============================================================ kosten */
 .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 8px; }
 @media (min-width: 560px) { .stats { grid-template-columns: repeat(4, 1fr); } }
