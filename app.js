@@ -156,6 +156,11 @@ const overlapping = (from, to) => data.reservations.filter((r) => new Date(r.sta
 
 boot();
 
+// Service worker: laadt altijd de nieuwste versie en maakt installeren als app mogelijk.
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+}
+
 async function boot() {
   for (const el of $$('[data-icon]')) el.innerHTML = icon(el.dataset.icon);
   try {
@@ -743,7 +748,14 @@ function computeCosts() {
   };
 
   let totalKm = 0, totalFuel = 0, totalLiters = 0;
-  for (const t of data.trips) { const k = tripKm(t); row(t.user_id).km += k; totalKm += k; }
+  // Gedeelde ritten (bv. naar de garage) worden gelijk verdeeld over de huidige actieve leden.
+  const members = activeMembers();
+  for (const t of data.trips) {
+    const k = tripKm(t);
+    totalKm += k;
+    if (t.shared && members.length) for (const p of members) row(p.id).km += k / members.length;
+    else row(t.user_id).km += k;
+  }
   for (const f of data.fuelings) { row(f.user_id).paid += Number(f.price); totalFuel += Number(f.price); totalLiters += Number(f.liters); }
 
   const perKm = totalKm > 0 ? totalFuel / totalKm : 0;
@@ -826,7 +838,7 @@ function renderCosts() {
   $('#trip-list').innerHTML = data.trips.length
     ? recent(data.trips).map((t) => `
         <li>${liIcon('gauge')}
-          <div class="li-main"><div><strong>${num(tripKm(t))} km</strong> <span class="muted small">(${num(t.start_km)} → ${num(t.end_km)})</span></div>
+          <div class="li-main"><div><strong>${num(tripKm(t))} km</strong> <span class="muted small">(${num(t.start_km)} → ${num(t.end_km)})</span>${t.shared ? ' <span class="tag">gedeeld</span>' : ''}</div>
           <div class="muted small">${esc(person(t.user_id).name)} · ${ago(t.created_at)}</div></div>
           ${isMine(t) ? delBtn('trips', t.id) : ''}</li>`).join('')
     : empty('Nog geen ritten.');
@@ -878,6 +890,7 @@ function openExplain() {
         <li><strong>Na het tanken</strong> stijgt het saldo van de tanker met het bedrag, min zijn of haar eigen deel daarvan. De rest gaat naar verhouding van de km af bij de anderen.</li>
         <li><strong>Afrekenen</strong> laat het kleinste aantal betalingen zien om iedereen op € 0 te krijgen. Een simpele vuistregel: wie het meest in de min staat, tankt de volgende keer.</li>
         <li><strong>Kilometers</strong> komen uit "Rit afgerond": eindstand min de eindstand van de vorige rit. Bij tanken vragen we bewust geen stand.</li>
+        <li><strong>Gedeelde ritten</strong> (bijvoorbeeld naar de garage) worden gelijk verdeeld over alle huidige leden, in plaats van alleen bij de bestuurder te tellen.</li>
         <li><strong>Verbruik</strong> (${kmPerL ? `nu 1 op ${num(kmPerL, 1)}` : 'nog onbekend'}) is alle km gedeeld door alle getankte liters.</li>
         <li><strong>Oud-leden</strong> blijven meetellen met hun ritten, tankbeurten en betalingen, zodat de verdeling blijft kloppen.</li>
       </ul>
@@ -948,8 +961,8 @@ async function exportExcel() {
     };
 
     const trips = [
-      ['Datum', 'Bestuurder', 'Beginstand', 'Eindstand', 'Km', 'Kosten (huidige prijs per km)', 'Breedtegraad', 'Lengtegraad'],
-      ...data.trips.map((t) => [xlDate(t.created_at), nm(t.user_id), t.start_km, t.end_km, tripKm(t), tripKm(t) * c.perKm, t.lat ?? '', t.lng ?? '']),
+      ['Datum', 'Bestuurder', 'Beginstand', 'Eindstand', 'Km', 'Kosten (huidige prijs per km)', 'Gedeeld', 'Breedtegraad', 'Lengtegraad'],
+      ...data.trips.map((t) => [xlDate(t.created_at), nm(t.user_id), t.start_km, t.end_km, tripKm(t), tripKm(t) * c.perKm, t.shared ? 'ja' : '', t.lat ?? '', t.lng ?? '']),
     ];
     const fuels = [
       ['Datum', 'Getankt door', 'Liters', 'Bedrag', 'Prijs per liter'],
@@ -962,7 +975,7 @@ async function exportExcel() {
 
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, sheet(ov, ovFmt, [22, 14, 14, 14, 18, 14]), 'Overzicht');
-    XLSX.utils.book_append_sheet(wb, sheet(trips, [DATE, null, KM, KM, KM, EUR, null, null], [17, 16, 12, 12, 8, 28, 13, 13]), 'Ritten');
+    XLSX.utils.book_append_sheet(wb, sheet(trips, [DATE, null, KM, KM, KM, EUR, null, null, null], [17, 16, 12, 12, 8, 28, 9, 13, 13]), 'Ritten');
     XLSX.utils.book_append_sheet(wb, sheet(fuels, [DATE, null, DEC, EUR, EUR3], [17, 16, 10, 12, 15]), 'Tankbeurten');
     XLSX.utils.book_append_sheet(wb, sheet(pays, [DATE, null, null, EUR], [17, 16, 16, 12]), 'Betalingen');
     XLSX.writeFile(wb, `fairshare-${toLocalInput(new Date()).slice(0, 10)}.xlsx`);
@@ -1034,6 +1047,11 @@ function openTrip() {
         <input name="start_km" inputmode="numeric" autocomplete="off" value="${prev ?? ''}">
       </label>
       ${prev != null ? '<button type="button" class="link small" id="edit-start">Vorige stand klopt niet?</button>' : ''}
+
+      <label class="check">
+        <input type="checkbox" name="shared">
+        <span><strong>Kosten delen met iedereen</strong><br><span class="muted small">Bijvoorbeeld een ritje naar de garage</span></span>
+      </label>
 
       <div class="field"><span>Waar staat de auto?</span>
         <div class="pick-map" id="pick-map"></div>
@@ -1113,7 +1131,7 @@ function openTrip() {
     if (e <= s) return toast(`De stand moet hoger zijn dan ${num(s)} km.`, true);
     if (e - s > 1500 && !confirm(`Dat is ${num(e - s)} km in één rit. Klopt dat?`)) return;
     if (!picked) return toast('Tik op de kaart waar de auto staat.', true);
-    save(form, () => api.insert('trips', { user_id: me, start_km: s, end_km: e, lat: picked.lat, lng: picked.lng }), 'Rit opgeslagen');
+    save(form, () => api.insert('trips', { user_id: me, start_km: s, end_km: e, lat: picked.lat, lng: picked.lng, shared: form.shared.checked }), 'Rit opgeslagen');
   };
 }
 
