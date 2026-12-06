@@ -414,6 +414,15 @@ main {
 .sheet-form { display: flex; flex-direction: column; gap: 14px; }
 .pick-map { height: 220px; border-radius: 14px; overflow: hidden; background: var(--soft); }
 
+/* telefoon: invoerschermen compacter, zodat de Opslaan-knop zonder scrollen in beeld is */
+@media (max-width: 559px) {
+  .sheet-form { gap: 10px; }
+  .sheet-head { margin-bottom: 4px; }
+  .pick-map { height: clamp(130px, 22dvh, 200px); }
+  .check { padding: 7px 12px; gap: 10px; line-height: 1.25; }
+  .check strong { font-size: 15px; }
+}
+
 .chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
 .chip-btn {
   flex: none; padding: 8px 14px; border-radius: 999px;
