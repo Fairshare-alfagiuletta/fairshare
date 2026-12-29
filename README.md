@@ -4,7 +4,7 @@ Een webapp om met een paar vrienden één auto te delen.
 
 - **Rit afgerond:** vul de kilometerstand in. De app zet automatisch een pin op je huidige locatie, zodat iedereen ziet waar de auto staat.
 - **Getankt:** vul bedrag en liters in. Een kilometerstand is daarbij niet nodig; die vul je aan het eind van je rit in. De tankkosten worden eerlijk verdeeld naar gereden kilometers, en de app laat zien wie wie hoeveel moet betalen.
-- **Reserveren:** een week- en maandoverzicht waarin iedereen ziet wie de auto wanneer heeft. Overlappende reserveringen zijn niet mogelijk.
+- **Reserveren:** een week- en maandoverzicht waarin iedereen ziet wie de auto wanneer heeft. Overlappende reserveringen zijn niet mogelijk. Tik op je eigen reservering om die te wijzigen of te annuleren.
 - **Feitjes:** op de auto-pagina staan weetjes over wie hoe rijdt en over de Alfa Romeo Giulietta. Op een groot scherm staan ze rechts, op je telefoon onder *Recent*.
 - **Leden:** beheerders nodigen vrienden uit via hun e-mailadres en kunnen leden ook weer verwijderen.
 

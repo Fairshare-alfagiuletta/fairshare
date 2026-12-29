@@ -150,7 +150,7 @@ function lastLocation() {
   }
   return null;
 }
-const overlapping = (from, to) => data.reservations.filter((r) => new Date(r.start_at) < to && new Date(r.end_at) > from);
+const overlapping = (from, to, exceptId = null) => data.reservations.filter((r) => !same(r.id, exceptId) && new Date(r.start_at) < to && new Date(r.end_at) > from);
 
 // ================================================================ boot
 
@@ -371,6 +371,7 @@ function bindUi() {
     if ((t = el('[data-del]'))) return deleteRow(t.dataset.del, t.dataset.id);
     if ((t = el('[data-pay]'))) return openPayment(t.dataset.from, t.dataset.to, Number(t.dataset.amount));
     if ((t = el('[data-res]'))) return openReservationDetail(t.dataset.res);
+    if ((t = el('[data-res-edit]'))) return openReservationEdit(t.dataset.resEdit);
     if ((t = el('[data-reserve-day]'))) return openReserve(new Date(t.dataset.reserveDay));
     if ((t = el('[data-day]'))) return openDay(new Date(t.dataset.day));
     if ((t = el('[data-member-remove]'))) return removeMember(t.dataset.memberRemove);
@@ -1178,27 +1179,29 @@ function openFuel() {
 
 // ---------------------------------------------------------------- reserveren
 
-function openReserve(day) {
+// Nieuwe reservering, of met `existing` een eigen reservering wijzigen.
+function openReserve(day, existing = null) {
   let s = nextQuarter();
   if (day && startOfDay(day) > startOfDay(new Date())) { s = new Date(day); s.setHours(9, 0, 0, 0); }
-  const e = new Date(s.getTime() + 3 * 3600e3);
+  let e = new Date(s.getTime() + 3 * 3600e3);
+  if (existing) { s = new Date(existing.start_at); e = new Date(existing.end_at); }
 
-  openSheet('Auto reserveren', `
+  openSheet(existing ? 'Reservering wijzigen' : 'Auto reserveren', `
     <form class="sheet-form" id="res-form" novalidate>
-      <div class="chips">
+      ${existing ? '' : `<div class="chips">
         <button type="button" class="chip-btn" data-preset="now2">Nu, 2 uur</button>
         <button type="button" class="chip-btn" data-preset="tonight">Vanavond</button>
         <button type="button" class="chip-btn" data-preset="tomorrow">Morgen hele dag</button>
         <button type="button" class="chip-btn" data-preset="weekend">Weekend</button>
-      </div>
+      </div>`}
       <div class="row-2">
         <label class="field"><span>Van</span><input name="start" type="datetime-local" step="900" value="${toLocalInput(s)}"></label>
         <label class="field"><span>Tot</span><input name="end" type="datetime-local" step="900" value="${toLocalInput(e)}"></label>
       </div>
       <div class="hint" id="res-hint"></div>
       <label class="field"><span>Notitie <span class="muted">(optioneel)</span></span>
-        <input name="note" maxlength="140" autocomplete="off" placeholder="bv. naar oma in Zwolle"></label>
-      <button class="btn btn-primary btn-block btn-lg" type="submit">Reserveren</button>
+        <input name="note" maxlength="140" autocomplete="off" placeholder="bv. naar oma in Zwolle" value="${esc(existing?.note)}"></label>
+      <button class="btn btn-primary btn-block btn-lg" type="submit">${existing ? 'Wijziging opslaan' : 'Reserveren'}</button>
     </form>`);
 
   const form = $('#res-form');
@@ -1210,7 +1213,7 @@ function openReserve(day) {
     hint.classList.remove('warn', 'ok');
     if (isNaN(s) || isNaN(e)) { hint.textContent = ''; return; }
     if (e <= s) { hint.textContent = 'De eindtijd moet na de begintijd liggen.'; hint.classList.add('warn'); return; }
-    const c = overlapping(s, e)[0];
+    const c = overlapping(s, e, existing?.id)[0];
     if (c) {
       hint.textContent = `Overlapt met ${person(c.user_id).name} (${fmtRange(c.start_at, c.end_at)})`;
       hint.classList.add('warn');
@@ -1234,7 +1237,7 @@ function openReserve(day) {
     update();
   });
 
-  form.querySelector('.chips').addEventListener('click', (ev) => {
+  form.querySelector('.chips')?.addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-preset]');
     if (!b) return;
     const today = startOfDay(new Date());
@@ -1267,14 +1270,18 @@ function openReserve(day) {
     const { s, e } = range();
     if (isNaN(s) || isNaN(e)) return toast('Kies een begin- en eindtijd.', true);
     if (e <= s) return toast('De eindtijd moet na de begintijd liggen.', true);
-    if (overlapping(s, e).length) return toast('Die tijd is al gereserveerd.', true);
-    save(form, () => api.insert('reservations', {
-      user_id: me,
-      start_at: s.toISOString(),
-      end_at: e.toISOString(),
-      note: form.note.value.trim() || null,
-    }), 'Gereserveerd');
+    if (overlapping(s, e, existing?.id).length) return toast('Die tijd is al gereserveerd.', true);
+    const values = { start_at: s.toISOString(), end_at: e.toISOString(), note: form.note.value.trim() || null };
+    if (!existing) return save(form, () => api.insert('reservations', { user_id: me, ...values }), 'Gereserveerd');
+    // Ondertussen geannuleerd, bv. op een ander apparaat?
+    if (!data.reservations.some((r) => same(r.id, existing.id))) return toast('Deze reservering bestaat niet meer.', true);
+    save(form, () => api.update('reservations', existing.id, values), 'Reservering gewijzigd');
   };
+}
+
+function openReservationEdit(id) {
+  const r = data.reservations.find((x) => same(x.id, id));
+  if (r && isMine(r)) openReserve(null, r);
 }
 
 function openReservationDetail(id) {
@@ -1288,7 +1295,8 @@ function openReservationDetail(id) {
         ${r.note ? `<p>${esc(r.note)}</p>` : ''}
         <p class="muted small">Aangemaakt ${ago(r.created_at)}</p>
       </div>
-      ${isMine(r) ? `<button class="btn btn-danger btn-block" data-del="reservations" data-id="${esc(r.id)}">Reservering annuleren</button>` : ''}
+      ${isMine(r) ? `<button class="btn btn-primary btn-block btn-lg" data-res-edit="${esc(r.id)}">Reservering wijzigen</button>
+      <button class="btn btn-danger btn-block" data-del="reservations" data-id="${esc(r.id)}">Reservering annuleren</button>` : ''}
       <button class="btn btn-block" data-close>Sluiten</button>
     </div>`);
 }
