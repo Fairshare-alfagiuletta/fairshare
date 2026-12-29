@@ -107,6 +107,13 @@ function createDemo() {
   const fail = (message, code) => { const err = new Error(message); err.code = code; throw err; };
   const profile = (id) => state.profiles.find((p) => same(p.id, id));
   const currentId = () => read(USER_KEY);
+  // Zelfde regel als de database: reserveringen mogen elkaar niet overlappen.
+  const checkOverlap = (row) => {
+    const s = new Date(row.start_at), e = new Date(row.end_at);
+    if (state.reservations.some((r) => !same(r.id, row.id) && new Date(r.start_at) < e && new Date(r.end_at) > s)) {
+      fail('Overlapt met een andere reservering', '23P01');
+    }
+  };
   const requireAdmin = () => { if (!profile(currentId())?.is_admin) fail('Alleen beheerders kunnen leden beheren.'); };
 
   return {
@@ -177,18 +184,14 @@ function createDemo() {
     async fetchAll() { return clone(state); },
     async insert(table, row) {
       const full = { id: newId(), created_at: new Date().toISOString(), ...row };
-      if (table === 'reservations') {
-        const s = new Date(full.start_at), e = new Date(full.end_at);
-        if (state.reservations.some((r) => new Date(r.start_at) < e && new Date(r.end_at) > s)) {
-          fail('Overlapt met een andere reservering', '23P01');
-        }
-      }
+      if (table === 'reservations') checkOverlap(full);
       state[table].push(full);
       persist();
       return clone(full);
     },
     async update(table, id, patch) {
       const row = state[table].find((x) => same(x.id, id));
+      if (row && table === 'reservations') checkOverlap({ ...row, ...patch });
       if (row) Object.assign(row, patch);
       persist();
     },
