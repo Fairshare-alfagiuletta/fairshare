@@ -5,6 +5,7 @@ Een webapp om met een paar vrienden één auto te delen.
 - **Rit afgerond:** vul de kilometerstand in. De app zet automatisch een pin op je huidige locatie, zodat iedereen ziet waar de auto staat.
 - **Getankt:** vul bedrag en liters in. Een kilometerstand is daarbij niet nodig; die vul je aan het eind van je rit in. De tankkosten worden eerlijk verdeeld naar gereden kilometers, en de app laat zien wie wie hoeveel moet betalen.
 - **Reserveren:** een week- en maandoverzicht waarin iedereen ziet wie de auto wanneer heeft. Overlappende reserveringen zijn niet mogelijk. Tik op je eigen reservering om die te wijzigen of te annuleren.
+- **Tankmeter:** onder de kaart staat hoeveel er naar schatting nog in de tank zit. Klopt het niet, tik er dan op en stel de stand bij; daarna rekent de app weer zelf verder.
 - **Feitjes:** op de auto-pagina staan weetjes over wie hoe rijdt en over de Alfa Romeo Giulietta. Op een groot scherm staan ze rechts, op je telefoon onder *Recent*.
 - **Leden:** beheerders nodigen vrienden uit via hun e-mailadres en kunnen leden ook weer verwijderen.
 
@@ -59,6 +60,10 @@ Supabase zorgt voor de database, het inloggen en de live updates.
 
 Deze sleutel mag gewoon openbaar op GitHub staan; daar is hij voor bedoeld. De beveiliging zit in de database-regels: alleen leden kunnen gegevens zien, en iedereen kan alleen zijn eigen invoer wijzigen of verwijderen.
 
+### Database bijwerken
+
+Gebruik je de app al van vóór de tankmeter? Plak dan één keer [`supabase/update-2026-12-tankmeter.sql`](supabase/update-2026-12-tankmeter.sql) in de **SQL Editor** en klik op **Run**. Bestaande gegevens en saldo's blijven gelijk. Tot die tijd werkt de rest van de app gewoon, alleen kun je de tankstand nog niet opslaan.
+
 ### Leden toevoegen en verwijderen
 
 - **Jij bent de eerste.** Open de app, kies **Account maken** en log in. De eerste gebruiker wordt automatisch **beheerder**.
@@ -108,5 +113,6 @@ Open de site en kies **Deel → Zet op beginscherm** (iPhone) of **⋮ → Toevo
 | `js/db.js` | Data-laag: Supabase óf lokale demo-database |
 | `js/config.js` | Supabase-sleutels (hier vul je de jouwe in) |
 | `supabase/schema.sql` | Tabellen en beveiliging voor Supabase |
+| `supabase/update-*.sql` | Eenmalige updates voor een bestaande database |
 
 De kaart gebruikt [Leaflet](https://leafletjs.com) met kaartmateriaal van [OpenStreetMap](https://www.openstreetmap.org). Daar is geen API-sleutel voor nodig.

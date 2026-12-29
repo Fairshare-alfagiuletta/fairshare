@@ -40,3 +40,10 @@ Gebruikers zijn vooral op hun telefoon: invoer moet snel zijn (grote knoppen, nu
 ## Kostenmodel
 kosten per km = totaal getankt € / totaal gereden km. Aandeel = eigen km × kosten per km.
 Saldo = zelf getankt − aandeel + betaald aan anderen − ontvangen van anderen.
+Gedeelde ritten (`trips.shared`) worden verdeeld over `trips.shared_with`: de leden op het moment van invoeren, ingevuld door een database-trigger.
+
+## Tankmeter
+`tankLevel()` = laatste stand in `tank_readings` + getankt − km × `consumption()` van alles daarna. Heeft geen invloed op de kosten.
+
+## Database wijzigen
+Pas `supabase/schema.sql` aan én maak een `supabase/update-*.sql` die veilig op de bestaande database draait. De app moet ook werken zolang die nog niet is uitgevoerd.

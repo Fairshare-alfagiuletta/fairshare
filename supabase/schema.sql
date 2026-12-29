@@ -31,6 +31,8 @@ create table public.trips (
   end_km      integer not null,
   lat         double precision,
   lng         double precision,
+  shared      boolean not null default false, -- kosten delen met iedereen
+  shared_with uuid[],                         -- met wie (ingevuld door trigger set_shared_with)
   created_at  timestamptz not null default now(),
   check (end_km > start_km)
 );
@@ -67,6 +69,14 @@ create table public.payments (
   check (from_user <> to_user)
 );
 
+-- Ingestelde tankstanden. De app rekent vanaf de laatste stand zelf verder met tankbeurten en ritten.
+create table public.tank_readings (
+  id          bigint generated always as identity primary key,
+  user_id     uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  liters      numeric(4, 1) not null check (liters between 0 and 100),
+  created_at  timestamptz not null default now()
+);
+
 -- ---------------------------------------------------------------------
 -- Hulpfuncties voor de beveiligingsregels
 -- ---------------------------------------------------------------------
@@ -79,6 +89,26 @@ create function public.is_admin() returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.profiles where id = auth.uid() and active and is_admin);
 $$;
+
+-- Gedeelde ritten: vastleggen wie er lid is op het moment van invoeren, zodat latere
+-- wijzigingen in de groep de oude verdeling niet veranderen. Daarna ligt dat vast.
+create function public.set_shared_with() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  new.shared_with := null;
+  if new.shared then
+    if tg_op = 'UPDATE' then
+      new.shared_with := old.shared_with;
+    end if;
+    if new.shared_with is null then
+      select array_agg(id order by created_at) into new.shared_with from public.profiles where active;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+create trigger trips_shared_with before insert or update on public.trips
+  for each row execute function public.set_shared_with();
 
 -- ---------------------------------------------------------------------
 -- Lid worden (de app roept dit aan na het inloggen)
@@ -174,6 +204,7 @@ alter table public.trips        enable row level security;
 alter table public.fuelings     enable row level security;
 alter table public.reservations enable row level security;
 alter table public.payments     enable row level security;
+alter table public.tank_readings enable row level security;
 
 -- Toegangsrechten per tabel. Nieuwe Supabase-projecten geven deze niet meer
 -- automatisch. Wat iemand daarna echt mag zien of wijzigen, bepalen de regels hieronder.
@@ -183,6 +214,7 @@ grant select on public.profiles, public.invites, public.trips, public.fuelings, 
 grant insert, delete         on public.invites to authenticated;
 grant insert, update, delete on public.trips, public.fuelings, public.reservations to authenticated;
 grant insert, delete         on public.payments to authenticated;
+grant select, insert         on public.tank_readings to authenticated;
 
 -- Profielen: alleen je eigen naam mag je zelf wijzigen (rol/actief gaat via de functies hierboven)
 create policy "lezen"  on public.profiles for select to authenticated using (public.is_member());
@@ -215,8 +247,11 @@ create policy "lezen"     on public.payments for select to authenticated using (
 create policy "toevoegen" on public.payments for insert to authenticated with check (created_by = (select auth.uid()) and public.is_member());
 create policy "wissen"    on public.payments for delete to authenticated using (created_by = (select auth.uid()) and public.is_member());
 
+create policy "lezen"     on public.tank_readings for select to authenticated using (public.is_member());
+create policy "toevoegen" on public.tank_readings for insert to authenticated with check (user_id = (select auth.uid()) and public.is_member());
+
 -- ---------------------------------------------------------------------
 -- Live updates (iedereen ziet direct wijzigingen van de anderen)
 -- ---------------------------------------------------------------------
 alter publication supabase_realtime
-  add table public.profiles, public.invites, public.trips, public.fuelings, public.reservations, public.payments;
+  add table public.profiles, public.invites, public.trips, public.fuelings, public.reservations, public.payments, public.tank_readings;

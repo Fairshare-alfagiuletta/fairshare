@@ -191,6 +191,25 @@ main {
 #map { height: 42vh; min-height: 230px; max-height: 420px; background: var(--soft); z-index: 0; }
 .car-status { padding: 12px 16px; }
 .car-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.car-actions { display: flex; gap: 8px; flex: none; }
+
+/* benzinemeter */
+.tank-btn { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tank-btn .gauge { width: 32px; height: 20px; flex: none; }
+.gauge { display: block; stroke-linecap: round; }
+.g-track { stroke: var(--line); stroke-width: 3.5; }
+.g-fill { stroke: var(--primary); stroke-width: 3.5; }
+.g-ticks { stroke: var(--muted); stroke-width: .9; opacity: .7; }
+.g-needle { stroke: currentColor; stroke-width: 1.7; }
+.g-hub { fill: currentColor; }
+.gauge.low .g-fill { stroke: var(--bad); }
+.tank-dial { display: flex; flex-direction: column; align-items: center; }
+.tank-dial .gauge { width: 208px; height: 130px; }
+.tank-ends { display: flex; justify-content: space-between; width: 200px; margin-top: -2px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.tank-value { margin-top: -10px; font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tank-slider { width: 100%; height: 32px; margin: 0; accent-color: var(--primary); }
+.tank-steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.tank-steps .chip-btn { padding: 8px 0; min-height: 42px; }
 
 .car-pin span {
   display: grid; place-items: center; width: 44px; height: 44px;
@@ -337,6 +356,9 @@ main {
 /* telefoon: kaart en agenda compacter, zodat de knoppen eronder direct in beeld zijn */
 @media (max-width: 559px) {
   #map { height: 30vh; min-height: 170px; max-height: 260px; }
+  /* route boven, tankmeter eronder; de negatieve marge houdt de balk even hoog */
+  .car-actions { flex-direction: column-reverse; gap: 4px; margin: -9px 0; }
+  .car-actions .btn { min-height: 28px; padding: 2px 10px; font-size: 13px; }
   .segmented { margin: 4px 0; }
   .week-nav { margin: 4px 0 8px; }
   .week { padding: 6px 10px 4px; }

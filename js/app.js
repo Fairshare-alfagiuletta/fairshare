@@ -8,6 +8,8 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const COLORS = ['#2563eb', '#e11d48', '#059669', '#d97706', '#7c3aed', '#0891b2', '#db2777', '#65a30d'];
 const DEFAULT_CENTER = [52.1326, 5.2913]; // midden van Nederland
 const DAY = 24 * 3600e3;
+const TANK_LITERS = 60; // tankinhoud van de Giulietta
+const DEFAULT_L_PER_KM = 0.07; // aanname zolang er te weinig tankbeurten en ritten zijn
 
 // Lijn-iconen (stijl van Lucide, MIT)
 const ICONS = {
@@ -112,6 +114,7 @@ function toast(msg, isError = false) {
 function friendlyError(err) {
   if (err?.code === '23P01') return 'Die tijd overlapt met een andere reservering.';
   if (err?.code === '23505') return 'Dit e-mailadres is al uitgenodigd.';
+  if (err?.code === 'PGRST205' || err?.code === '42P01') return 'De database is nog niet bijgewerkt. Zie "Database bijwerken" in de README.';
   if (err?.code === '42501') return 'Dat mag je niet wijzigen.';
   if (/fetch|network/i.test(err?.message)) return 'Geen verbinding. Probeer het opnieuw.';
   return err?.message || 'Er ging iets mis.';
@@ -121,7 +124,7 @@ function friendlyError(err) {
 
 let api;
 let me = null;
-let data = { profiles: [], invites: [], trips: [], fuelings: [], reservations: [], payments: [] };
+let data = { profiles: [], invites: [], trips: [], fuelings: [], reservations: [], payments: [], tank_readings: [] };
 let people = new Map();
 let started = false;
 let agendaMode = store.get('fairshare-agenda') === 'month' ? 'month' : 'week';
@@ -150,6 +153,37 @@ function lastLocation() {
   }
   return null;
 }
+// Verbruik in liter per km: wat er ná de eerste tankbeurt is bijgetankt, vervangt wat er
+// tussen de eerste en de laatste tankbeurt is verreden. Zo telt een net gevulde tank niet als verbruikt.
+function consumption() {
+  const f = data.fuelings;
+  if (f.length >= 2) {
+    const from = new Date(f[0].created_at), to = new Date(f[f.length - 1].created_at);
+    const liters = f.slice(1).reduce((a, x) => a + Number(x.liters), 0);
+    const km = data.trips.filter((t) => new Date(t.created_at) > from && new Date(t.created_at) <= to).reduce((a, t) => a + tripKm(t), 0);
+    const perKm = liters / km;
+    if (km >= 100 && perKm >= 0.035 && perKm <= 0.2) return { perKm, measured: true };
+  }
+  return { perKm: DEFAULT_L_PER_KM, measured: false };
+}
+
+// Verwachte tankinhoud: laatst ingestelde stand + getankt − verbruik van de ritten daarna.
+// Geeft null zolang niemand een stand heeft ingesteld.
+function tankLevel() {
+  const reading = data.tank_readings?.at(-1);
+  if (!reading) return null;
+  const since = new Date(reading.created_at);
+  const { perKm } = consumption();
+  let liters = Number(reading.liters);
+  const events = [...data.trips.map((t) => ({ at: t.created_at, km: tripKm(t) })), ...data.fuelings.map((f) => ({ at: f.created_at, fuel: Number(f.liters) }))]
+    .filter((x) => new Date(x.at) > since)
+    .sort(byDate('at'));
+  // Tanken gebeurt vaak halverwege een rit, en de volgorde van invoeren verschilt. Daarom pas
+  // na een rit begrenzen op een volle tank, en pas na het tanken op een lege.
+  for (const x of events) liters = x.fuel != null ? Math.max(0, liters + x.fuel) : Math.min(TANK_LITERS, liters - x.km * perKm);
+  return { liters: Math.min(TANK_LITERS, Math.max(0, liters)), reading };
+}
+
 const overlapping = (from, to, exceptId = null) => data.reservations.filter((r) => !same(r.id, exceptId) && new Date(r.start_at) < to && new Date(r.end_at) > from);
 
 // ================================================================ boot
@@ -321,6 +355,7 @@ async function refresh() {
   data.fuelings.sort(byDate('created_at'));
   data.payments.sort(byDate('created_at'));
   data.reservations.sort(byDate('start_at'));
+  data.tank_readings?.sort(byDate('created_at')); // null als de database nog niet is bijgewerkt
 
   people = new Map();
   [...data.profiles]
@@ -351,6 +386,7 @@ function showView(name) {
 function bindUi() {
   const actions = {
     trip: openTrip,
+    tank: openTank,
     fuel: openFuel,
     reserve: () => openReserve(),
     payment: () => openPayment(),
@@ -461,6 +497,25 @@ const resItem = (r) => `
 
 // ---------------------------------------------------------------- auto (home)
 
+// Benzinemeter: halve cirkel met wijzer. liters = null → nog niet ingesteld.
+function gaugeSvg(liters) {
+  const pct = liters == null ? 0 : Math.min(1, Math.max(0, liters / TANK_LITERS));
+  const arc = 'M4 17A12 12 0 0 1 28 17';
+  return `<svg class="gauge${liters != null && liters < 8 ? ' low' : ''}" viewBox="0 0 32 20" fill="none" aria-hidden="true">
+    <path class="g-track" d="${arc}"/>
+    ${pct > 0 ? `<path class="g-fill" d="${arc}" pathLength="100" stroke-dasharray="${pct * 100} 200"/>` : ''}
+    <path class="g-ticks" d="M7.6 17H9M10.1 11.1l1 1M16 8.6v1.4M21.9 11.1l-1 1M24.4 17H23"/>
+    ${liters == null ? '' : `<path class="g-needle" d="M16 17V8.5" transform="rotate(${pct * 180 - 90} 16 17)"/>`}
+    <circle class="g-hub" cx="16" cy="17" r="2"/>
+  </svg>`;
+}
+
+function tankButton() {
+  const t = tankLevel();
+  const label = t ? `Verwachte tankinhoud ongeveer ${num(t.liters)} liter, tik om aan te passen` : 'Tankstand instellen';
+  return `<button class="btn btn-small tank-btn" data-action="tank" aria-label="${label}" title="${label}">${gaugeSvg(t?.liters)}<span>${t ? `± ${num(t.liters)} L` : 'Instellen'}</span></button>`;
+}
+
 function renderHome() {
   const loc = lastLocation();
   const km = currentKm();
@@ -471,10 +526,13 @@ function renderHome() {
     status.innerHTML = `
       <div class="car-line">
         <div>Geparkeerd door ${chip(loc.user_id)}<div class="muted small">${ago(loc.created_at)}${km != null ? ` · ${num(km)} km` : ''}</div></div>
-        <a class="btn btn-small" href="${routeUrl(loc)}" target="_blank" rel="noopener">${icon('route')} Route</a>
+        <div class="car-actions">
+          ${tankButton()}
+          <a class="btn btn-small" href="${routeUrl(loc)}" target="_blank" rel="noopener">${icon('route')} Route</a>
+        </div>
       </div>`;
   } else {
-    status.innerHTML = `<div class="muted">Nog geen locatie. Na de eerste rit verschijnt de auto hier op de kaart.</div>`;
+    status.innerHTML = `<div class="car-line"><div class="muted">Nog geen locatie. Na de eerste rit verschijnt de auto hier op de kaart.</div>${tankButton()}</div>`;
   }
 
   // Beschikbaarheid
@@ -749,12 +807,14 @@ function computeCosts() {
   };
 
   let totalKm = 0, totalFuel = 0, totalLiters = 0;
-  // Gedeelde ritten (bv. naar de garage) worden gelijk verdeeld over de huidige actieve leden.
-  const members = activeMembers();
+  // Gedeelde ritten (bv. naar de garage) worden gelijk verdeeld over wie er lid was toen de rit werd
+  // ingevoerd (shared_with). Staat dat er niet bij (database nog niet bijgewerkt), dan over de huidige leden.
+  const current = activeMembers().map((p) => p.id);
   for (const t of data.trips) {
     const k = tripKm(t);
     totalKm += k;
-    if (t.shared && members.length) for (const p of members) row(p.id).km += k / members.length;
+    const members = t.shared_with?.length ? t.shared_with : current;
+    if (t.shared && members.length) for (const id of members) row(id).km += k / members.length;
     else row(t.user_id).km += k;
   }
   for (const f of data.fuelings) { row(f.user_id).paid += Number(f.price); totalFuel += Number(f.price); totalLiters += Number(f.liters); }
@@ -891,7 +951,7 @@ function openExplain() {
         <li><strong>Na het tanken</strong> stijgt het saldo van de tanker met het bedrag, min zijn of haar eigen deel daarvan. De rest gaat naar verhouding van de km af bij de anderen.</li>
         <li><strong>Afrekenen</strong> laat het kleinste aantal betalingen zien om iedereen op € 0 te krijgen. Een simpele vuistregel: wie het meest in de min staat, tankt de volgende keer.</li>
         <li><strong>Kilometers</strong> komen uit "Rit afgerond": eindstand min de eindstand van de vorige rit. Bij tanken vragen we bewust geen stand.</li>
-        <li><strong>Gedeelde ritten</strong> (bijvoorbeeld naar de garage) worden gelijk verdeeld over alle huidige leden, in plaats van alleen bij de bestuurder te tellen.</li>
+        <li><strong>Gedeelde ritten</strong> (bijvoorbeeld naar de garage) worden gelijk verdeeld over iedereen die lid was toen de rit werd ingevoerd, in plaats van alleen bij de bestuurder te tellen.</li>
         <li><strong>Verbruik</strong> (${kmPerL ? `nu 1 op ${num(kmPerL, 1)}` : 'nog onbekend'}) is alle km gedeeld door alle getankte liters.</li>
         <li><strong>Oud-leden</strong> blijven meetellen met hun ritten, tankbeurten en betalingen, zodat de verdeling blijft kloppen.</li>
       </ul>
@@ -1174,6 +1234,55 @@ function openFuel() {
       price: Math.round(price * 100) / 100,
       liters: Math.round(liters * 100) / 100,
     }), 'Tankbeurt opgeslagen');
+  };
+}
+
+// ---------------------------------------------------------------- tankstand
+
+function openTank() {
+  const t = tankLevel();
+  const c = consumption();
+  const usage = `1 op ${num(1 / c.perKm, 1)}`;
+  openSheet('Tankinhoud', `
+    <form class="sheet-form" id="tank-form" novalidate>
+      <div class="tank-dial">
+        <div id="tank-gauge"></div>
+        <div class="tank-ends"><span>Leeg</span><span>Vol</span></div>
+        <div class="tank-value" id="tank-value"></div>
+        <div class="hint" id="tank-range"></div>
+      </div>
+      <input class="tank-slider" name="liters" type="range" min="0" max="${TANK_LITERS}" step="1" value="${Math.round(t?.liters ?? TANK_LITERS / 2)}" aria-label="Tankinhoud in liters">
+      <div class="tank-steps">
+        ${[['Leeg', 0], ['¼', 0.25], ['½', 0.5], ['¾', 0.75], ['Vol', 1]].map(([l, f]) => `<button type="button" class="chip-btn" data-level="${f * TANK_LITERS}">${l}</button>`).join('')}
+      </div>
+      <p class="note">${t
+        ? `Schatting op basis van de stand die ${esc(person(t.reading.user_id).name)} ${ago(t.reading.created_at)} instelde (${num(t.reading.liters)} L), plus wat er daarna getankt is, min de ritten.`
+        : 'Kijk op de meter in de auto en stel de stand één keer in. Daarna rekent de app zelf verder met jullie tankbeurten en ritten.'}
+        ${c.measured ? `Gerekend met jullie verbruik: ${usage}.` : `Er zijn nog te weinig gegevens voor jullie eigen verbruik, dus we gaan uit van ${usage}.`}
+        Voer eerst je rit en tankbeurt in, en pas daarna de stand aan.</p>
+      <button class="btn btn-primary btn-block btn-lg" type="submit">Stand opslaan</button>
+    </form>`);
+
+  const form = $('#tank-form');
+  const update = () => {
+    const l = Number(form.liters.value);
+    $('#tank-gauge').innerHTML = gaugeSvg(l);
+    $('#tank-value').textContent = `${num(l)} liter`;
+    $('#tank-range').textContent = `Goed voor ongeveer ${num(Math.round(l / c.perKm / 10) * 10)} km`;
+    for (const b of $$('[data-level]', form)) b.classList.toggle('active', Number(b.dataset.level) === l);
+  };
+  form.liters.addEventListener('input', update);
+  form.querySelector('.tank-steps').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-level]');
+    if (!b) return;
+    form.liters.value = b.dataset.level;
+    update();
+  });
+  update();
+
+  form.onsubmit = (ev) => {
+    ev.preventDefault();
+    save(form, () => api.insert('tank_readings', { user_id: me, liters: Number(form.liters.value) }), 'Tankstand opgeslagen');
   };
 }
 

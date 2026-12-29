@@ -3,7 +3,10 @@
 
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 
-const TABLES = ['profiles', 'invites', 'trips', 'fuelings', 'reservations', 'payments'];
+const TABLES = ['profiles', 'invites', 'trips', 'fuelings', 'reservations', 'payments', 'tank_readings'];
+// Later toegevoegd: ontbreekt zo'n tabel nog (database niet bijgewerkt), dan geeft fetchAll null en werkt de rest gewoon door.
+const OPTIONAL = ['tank_readings'];
+const isMissingTable = (error) => ['PGRST205', '42P01'].includes(error?.code);
 const SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
 
 export async function createBackend() {
@@ -54,7 +57,9 @@ async function createSupabase() {
     async fetchAll() {
       const results = await Promise.all(TABLES.map((t) => sb.from(t).select('*')));
       const out = {};
-      TABLES.forEach((t, i) => { out[t] = check(results[i]); });
+      TABLES.forEach((t, i) => {
+        out[t] = OPTIONAL.includes(t) && isMissingTable(results[i].error) ? null : check(results[i]);
+      });
       return out;
     },
     async insert(table, row) {
@@ -90,6 +95,7 @@ function createDemo() {
   let state = null;
   try { state = JSON.parse(read(KEY)); } catch { /* kapotte data */ }
   if (!state || !Array.isArray(state.profiles) || !Array.isArray(state.invites)) state = seedDemo();
+  state.tank_readings ??= []; // demo-data van vóór de tankmeter
   const persist = () => write(KEY, JSON.stringify(state));
   persist();
 
@@ -98,6 +104,7 @@ function createDemo() {
   window.addEventListener('storage', (e) => {
     if (e.key !== KEY) return;
     try { state = JSON.parse(e.newValue) || seedDemo(); } catch { state = seedDemo(); }
+    state.tank_readings ??= [];
     listeners.forEach((f) => f());
   });
 
@@ -185,6 +192,8 @@ function createDemo() {
     async insert(table, row) {
       const full = { id: newId(), created_at: new Date().toISOString(), ...row };
       if (table === 'reservations') checkOverlap(full);
+      // Net als de trigger in de database: vastleggen wie er nu lid zijn.
+      if (table === 'trips' && full.shared) full.shared_with = state.profiles.filter((p) => p.active).map((p) => p.id);
       state[table].push(full);
       persist();
       return clone(full);
@@ -240,5 +249,8 @@ function seedDemo() {
       { id: 'r4', user_id: 'demo-tom', start_at: at(12, 8), end_at: at(14, 20), note: 'Weekendje Ardennen', created_at: iso(now - H) },
     ],
     payments: [],
+    tank_readings: [
+      { id: 'm1', user_id: 'demo-sanne', liters: 35, created_at: iso(now - 7 * D) },
+    ],
   };
 }
